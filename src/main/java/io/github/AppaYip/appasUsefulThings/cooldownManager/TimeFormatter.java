@@ -1,12 +1,16 @@
 package io.github.AppaYip.appasUsefulThings.cooldownManager;
 
-import lombok.NonNull;
 import org.jetbrains.annotations.NotNull;
 
 import java.time.Duration;
+import java.util.Objects;
 
 @SuppressWarnings("unused")
-public class TimeFormatter {
+public final class TimeFormatter {
+
+    private TimeFormatter() {
+        throw new UnsupportedOperationException("Utility class");
+    }
 
     /**
      * Holds the singular and plural display strings for hours, minutes, and seconds.
@@ -22,7 +26,16 @@ public class TimeFormatter {
         String hourSingular, String hourPlural,
         String minuteSingular, String minutePlural,
         String secondSingular, String secondPlural
-    ) {}
+    ) {
+        public Labels {
+            Objects.requireNonNull(hourSingular);
+            Objects.requireNonNull(hourPlural);
+            Objects.requireNonNull(minuteSingular);
+            Objects.requireNonNull(minutePlural);
+            Objects.requireNonNull(secondSingular);
+            Objects.requireNonNull(secondPlural);
+        }
+    }
 
     /**
      * Built-in formatting presets
@@ -40,31 +53,54 @@ public class TimeFormatter {
         }
     }
 
+
     /**
-     * Formats a duration using a builtin preset.
+     * Formats milliseconds using a format.
      *
      * @param millis the duration in milliseconds
-     * @param format the preset to use
-     * @return pretty string. "2 minutes, 6 seconds"
+     * @param format The format to use. See {@link Format}
+     * @return pretty string, {@code "2 minutes, 6 seconds"}.
      */
-    public static @NotNull String format(long millis, @NonNull Format format) {
-        return format(millis, format.labels, format.separator);
+    public static @NotNull String format(long millis, @NotNull final Format format) {
+        Objects.requireNonNull(format);
+        return format(Duration.ofMillis(millis), format);
     }
 
     /**
-     * Formats duration using custom Label and a separator string.
+     * Formats a duration using a format.
      *
-     * @param millis The duration in milliseconds
+     * @param duration The duration to format.
+     * @param format The format to use. See {@link Format}
+     * @return pretty string, "2 minutes, 6 seconds".
+     */
+    public static @NotNull String format(@NotNull final Duration duration, @NotNull final Format format) {
+        Objects.requireNonNull(format);
+        Objects.requireNonNull(duration);
+
+        return format(duration, format.labels, format.separator);
+    }
+
+
+    /**
+     * Formats duration using a Label and a separator string.
+     *
+     * <p>Negative durations are treated as zero. If the duration
+     * contains no complete hours, minutes, or seconds, the result
+     * will display zero seconds.</p>
+     *
+     * @param duration The duration to format.
      * @param labels The Label to use for unit strings
      * @param separator The string placed in between each unit.
-     * @return Pretty string. ex: "2 minutes, 6 seconds"
+     * @return Pretty string, {@code "2 minutes, 6 seconds"}.
      */
-    public static @NotNull String format(long millis, @NonNull Labels labels, @NonNull String separator) {
-        if (millis < 0) {
-            millis = 0;
-        }
+    public static @NotNull String format(@NotNull final Duration duration, @NotNull final Labels labels, @NotNull final String separator) {
+        Objects.requireNonNull(duration);
+        Objects.requireNonNull(labels);
+        Objects.requireNonNull(separator);
 
-        Duration duration = Duration.ofMillis(millis);
+        Duration d = duration.isNegative()
+                ? Duration.ZERO
+                : duration;
 
         long hours = duration.toHours();
         long minutes = duration.toMinutesPart();
@@ -77,7 +113,10 @@ public class TimeFormatter {
 
         if (seconds > 0 || sb.isEmpty()) {
             if (!sb.isEmpty()) sb.append(separator);
-            sb.append(seconds).append(seconds == 1 ? labels.secondSingular() : labels.secondPlural());
+            sb.append(seconds).append(seconds == 1
+                    ? labels.secondSingular()
+                    : labels.secondPlural()
+            );
         }
 
         return sb.toString();
