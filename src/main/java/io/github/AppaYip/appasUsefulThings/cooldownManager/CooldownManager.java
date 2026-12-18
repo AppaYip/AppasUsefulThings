@@ -24,9 +24,7 @@ public final class CooldownManager {
     private final Map<String, Cooldown> handles = new HashMap<>();
 
     public CooldownManager(@NotNull Plugin plugin) {
-        Objects.requireNonNull(plugin);
-
-        plugin.getServer().getScheduler().runTaskTimer(
+        Objects.requireNonNull(plugin).getServer().getScheduler().runTaskTimer(
                 plugin,
                 this::cleanupExpired,
                 CLEANUP_INTERVAL_TICKS,
@@ -45,7 +43,6 @@ public final class CooldownManager {
      */
     public @NotNull Cooldown cooldown(@NotNull String id) {
         Objects.requireNonNull(id);
-
         id = id.strip();
 
         if (id.isEmpty()) {
