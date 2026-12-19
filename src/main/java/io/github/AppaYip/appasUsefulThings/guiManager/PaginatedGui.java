@@ -1,10 +1,14 @@
 package io.github.AppaYip.appasUsefulThings.guiManager;
 
-import lombok.NonNull;
+import net.kyori.adventure.text.Component;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 
 /**
  * Represent a GUI with content divided across pages.
@@ -18,10 +22,19 @@ import java.util.List;
  * **None** of this code has been tested.</p>
  */
 @SuppressWarnings("unused")
-public abstract class PaginatedGui implements Gui {
+public abstract class PaginatedGui extends AbstractGui {
     private int currentPage = 0;
     private int[] contentSlots = new int[0];
     private List<ItemStack> items = List.of();
+
+    protected PaginatedGui(@NotNull String id, @NotNull Inventory inventory, @NotNull Component title) {
+        super(id, inventory, title);
+    }
+
+    protected PaginatedGui(@NotNull String id, @NotNull Inventory inventory) {
+        super(id, inventory);
+    }
+
 
     /**
      * @return The index of the currently selected page.
@@ -36,8 +49,24 @@ public abstract class PaginatedGui implements Gui {
      * Items are placed into these slots in the order they are returned.
      * The number of slots determines how many items can be displayed on each page.
      */
-    protected final void setContentSlots(int[] slots) {
-        this.contentSlots = slots.clone();
+    protected final void setContentSlots(int... slots) {
+        Objects.requireNonNull(slots);
+
+        int[] copy = slots.clone();
+        Set<Integer> used = new HashSet<>();
+
+        for (int s : copy) {
+            if (s < 0 || s >= getInventory().getSize()) {
+                throw new IllegalArgumentException("Invalid inventory slot: " + s);
+            }
+
+            if (!used.add(s)) {
+                throw new IllegalArgumentException("Duplicate content slot: " + s);
+            }
+        }
+
+        this.contentSlots = copy;
+        updatePageBounds();
     }
 
     /**
@@ -58,8 +87,13 @@ public abstract class PaginatedGui implements Gui {
      *
      * @param items The List of items. This list will be copied.
      */
-    protected final void setItems(@NonNull List<ItemStack> items) {
-        this.items = List.copyOf(items);
+    protected final void setItems(@NotNull List<ItemStack> items) {
+       Objects.requireNonNull(items);
+
+       this.items = items.stream()
+               .map(item -> Objects.requireNonNull(item).clone())
+               .toList();
+       updatePageBounds();
     }
 
     /**
@@ -85,7 +119,14 @@ public abstract class PaginatedGui implements Gui {
             return 0;
         }
 
-        return (itemCount + pageSize - 1) / pageSize;
+        return ((itemCount- 1) / pageSize) +1;
+    }
+
+    private void updatePageBounds() {
+        int pageCount = getPageCount();
+
+        if (pageCount == 0) currentPage = 0;
+        else if (currentPage >= pageCount) currentPage = pageCount -1;
     }
 
     /**
@@ -154,6 +195,15 @@ public abstract class PaginatedGui implements Gui {
      * This will clear content slots.
      */
     public final void renderPage() {
+        if (getPageCount() == 0) {
+            for (int slot : contentSlots) {
+                getInventory().clear(slot);
+            }
+
+            currentPage = 0;
+            return;
+        }
+
         renderPage(this.currentPage, true);
     }
 
