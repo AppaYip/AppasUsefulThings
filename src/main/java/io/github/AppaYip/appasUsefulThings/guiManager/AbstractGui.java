@@ -3,7 +3,6 @@ package io.github.AppaYip.appasUsefulThings.guiManager;
 import net.kyori.adventure.text.Component;
 import org.bukkit.inventory.Inventory;
 import org.jetbrains.annotations.NotNull;
-import org.jspecify.annotations.NonNull;
 
 import java.util.Objects;
 
@@ -26,11 +25,12 @@ public abstract class AbstractGui implements Gui {
      * @param title The title of the GUI.
      */
     protected AbstractGui(@NotNull String id, @NotNull Inventory inventory, @NotNull Component title) {
-       if (id.isBlank()) throw new IllegalArgumentException("GUI ID cannot be blank");
+       Objects.requireNonNull(id);
+        if (id.isBlank()) throw new IllegalArgumentException("GUI ID cannot be blank");
 
        this.id = id;
-        this.inventory = Objects.requireNonNull(inventory);
-        this.title = title;
+       this.inventory = Objects.requireNonNull(inventory);
+       this.title = Objects.requireNonNull(title);
     }
 
     /**
@@ -45,7 +45,7 @@ public abstract class AbstractGui implements Gui {
 
 
     @Override
-    public final @NonNull String getId() {
+    public final @NotNull String getId() {
         return id;
     }
 
