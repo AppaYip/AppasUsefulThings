@@ -17,9 +17,6 @@ import java.util.Set;
  *
  * <p>Subclasses are responsible for providing the inventory content slots and items to display.
  * The items are placed into the content slots in order.</p>
- *
- * <p>This class is in early development. Expect bugs, method rewrites, etc.
- * **None** of this code has been tested.</p>
  */
 @SuppressWarnings("unused")
 public abstract class PaginatedGui extends AbstractGui {
@@ -100,7 +97,7 @@ public abstract class PaginatedGui extends AbstractGui {
      * @return The items displayed by this GUI.
      */
     public final @NotNull List<ItemStack> getItems() {
-        return this.items;
+        return items.stream().map(ItemStack::clone).toList();
     }
 
 
@@ -112,14 +109,11 @@ public abstract class PaginatedGui extends AbstractGui {
      * @return The number of pages available.
      */
     public final int getPageCount() {
-        int pageSize = getContentSlots().length;
-        int itemCount = getItems().size();
-
-        if (pageSize == 0 || itemCount == 0) {
+        if (contentSlots.length == 0 || items.isEmpty()) {
             return 0;
         }
 
-        return ((itemCount- 1) / pageSize) +1;
+        return ((items.size() - 1) / contentSlots.length) +1;
     }
 
     private void updatePageBounds() {
@@ -195,6 +189,15 @@ public abstract class PaginatedGui extends AbstractGui {
      * This will clear content slots.
      */
     public final void renderPage() {
+        renderPage(true);
+    }
+
+    /**
+     * Renders the current page.
+     *
+     * @param clearSlots Whether to clear the current slots.
+     */
+    public final void renderPage(boolean clearSlots) {
         if (getPageCount() == 0) {
             for (int slot : contentSlots) {
                 getInventory().clear(slot);
@@ -204,29 +207,11 @@ public abstract class PaginatedGui extends AbstractGui {
             return;
         }
 
-        renderPage(this.currentPage, true);
-    }
-
-    /**
-     * Renders the current page.
-     *
-     * @param clearSlots Whether to clear the current slots.
-     */
-    public final void renderPage(boolean clearSlots) {
         renderPage(this.currentPage, clearSlots);
     }
 
     /**
-     * Renders a page.
-     *
-     * @param page The page to render.
-     */
-    protected final void renderPage(int page) {
-        renderPage(page, true);
-    }
-
-    /**
-     * Renders a page.
+     * Renders the specified page without changing the currently selected page.
      *
      * @param page The page to render.
      * @param clearSlots Whether to clear the content slots before rendering.
@@ -238,11 +223,8 @@ public abstract class PaginatedGui extends AbstractGui {
         }
 
         int[] slots = getContentSlots();
-        List<ItemStack> items = getItems();
 
-        if (slots.length == 0) {
-            return;
-        }
+        if (slots.length == 0) return;
 
         if (clearSlots) {
             for (int slot : slots) {
@@ -251,13 +233,12 @@ public abstract class PaginatedGui extends AbstractGui {
         }
 
         int start = page * slots.length;
-
         for (int i = 0; i < slots.length; i++) {
             int itemIndex = start + i;
 
             if (itemIndex >= items.size()) break;
 
-            getInventory().setItem(slots[i], items.get(itemIndex));
+            getInventory().setItem(slots[i], items.get(itemIndex).clone());
         }
     }
 }
