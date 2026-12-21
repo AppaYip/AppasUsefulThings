@@ -1,173 +1,416 @@
 package io.github.AppaYip.appasUsefulThings.guiManager;
 
-import lombok.NonNull;
 import io.github.AppaYip.appasUsefulThings.AppasUsefulThings;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryCloseEvent;
-import org.bukkit.event.inventory.InventoryDragEvent;
-import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.inventory.*;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.ApiStatus;
-
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
+import org.jetbrains.annotations.NotNull;
+import java.util.*;
 
 /**
- * This class allows for registering a gui, opening/closing a gui, and many more things.
- * Each method has Javadocs, and it is encouraged that you read them.
+ * Manages GUI registration, opening, closing, and event routing.
  */
 @SuppressWarnings("unused")
-public class GuiManager implements Listener {
+public final class GuiManager implements Listener {
+
     private final Map<String, Gui> guis = new HashMap<>();
-    private final Map<UUID, Gui> openGuis = new HashMap<>();
 
     /**
-     * This class should not be instantized by another plugin.
-     * This is meant for internal usage only.
+     * The currently active session for each player.
+     */
+    private final Map<UUID, GuiSession> openSessions = new HashMap<>();
+
+    /**
+     * Maps inventory instances to their sessions.
      *
-     * <p>If you are trying to use the gui manager, see {@link AppasUsefulThings#getGuiManager()}.</p>
+     * <p>An identity map is used because sessions are associated with the
+     * exact inventory instance that was opened.</p>
+     */
+    private final Map<Inventory, GuiSession> sessionsByInventory = new IdentityHashMap<>();
+
+    /**
+     * This class should not be instantiated by another plugin.
+     * Use {@link AppasUsefulThings#getGuiManager()} instead.
      */
     @ApiStatus.Internal
     public GuiManager() {}
 
+
+    /* Registration */
+
     /**
-     * Registers a gui. See {@link Gui} for more information.
-     * @param gui The gui
+     * Registers a GUI.
+     *
+     * @param gui The GUI to register.
      */
-    public void registerGui(@NonNull Gui gui) {
+    public void registerGui(@NotNull Gui gui) {
         registerGui(gui, false);
     }
 
     /**
-     * Registers a gui. See {@link Gui} for more information.
-     * @param overwrite Whether to override an already existing gui.
+     * Registers a GUI.
+     *
+     * @param gui The GUI to register.
+     * @param overwrite Whether an existing GUI with the same ID should be replaced.
      */
-    public void registerGui(@NonNull Gui gui, boolean overwrite) {
+    public void registerGui(@NotNull Gui gui, boolean overwrite) {
+        Objects.requireNonNull(gui);
+
+        String id = Objects.requireNonNull(gui.getId());
+
+        if (id.isBlank()) {
+            throw new IllegalArgumentException("GUI ID cannot be blank");
+        }
+
         if (overwrite) {
-            guis.put(gui.getId(), gui);
+            guis.put(id, gui);
             return;
         }
 
-        if (guis.containsKey(gui.getId())) {
+        if (guis.putIfAbsent(id, gui) != null) {
             throw new IllegalStateException(
-                "GUI with id '%s' is already registered in this instance of GuiManager".formatted(gui.getId())
+                    "GUI with ID '%s' is already registered in this instance of GuiManager".formatted(id)
             );
         }
-        guis.put(gui.getId(), gui);
-    }
-
-
-    /**
-     * Removes a {@link Gui} from registry.
-     * @param gui The gui
-     */
-    public void unregisterGui(Gui gui) {
-        guis.remove(gui.getId());
     }
 
     /**
-     * Opens a {@link Gui} to a player. This is required to route events to your gui.
-     * @param player The player
-     * @param gui An instance of a {@link Gui}
+     * Unregisters a GUI.
+     *
+     * <p>This does not close sessions that are already using the GUI.</p>
+     *
+     * @param gui The GUI to unregister.
      */
-    public void open(@NonNull Player player, @NonNull Gui gui) {
-        Inventory inventory = gui.getInventory();
+    public void unregisterGui(@NotNull Gui gui) {
+        Objects.requireNonNull(gui);
+        guis.remove(gui.getId(), gui);
+    }
 
-        // Paper sucks. Why can't I get the title of an inventory using its object without using bukkit internals.
-        Inventory clone = Bukkit.createInventory(null, inventory.getSize(), gui.getTitle());
+    /**
+     * Gets a registered GUI.
+     *
+     * @param id The GUI ID.
+     * @return The registered GUI, if one exists.
+     */
+    public @NotNull Optional<Gui> getGui(@NotNull String id) {
+        return Optional.ofNullable(guis.get(Objects.requireNonNull(id)));
+    }
 
-        ItemStack[] content = inventory.getContents();
-        for (int i = 0; i < content.length; i++) {
-            ItemStack item = content[i];
-            if (item == null) continue;
-            clone.setItem(i, item.clone());
+
+    /* Opening */
+
+    /**
+     * Opens a GUI for a player.
+     *
+     * <p>A new inventory and session are created for the player.</p>
+     *
+     * @param player The player.
+     * @param gui The GUI definition.
+     * @return The newly created session.
+     */
+    public @NotNull GuiSession open(
+            @NotNull Player player,
+            @NotNull Gui gui
+    ) {
+        Objects.requireNonNull(player);
+        Objects.requireNonNull(gui);
+
+        if (!player.isOnline()) {
+            throw new IllegalStateException("Cannot open a GUI for an offline player");
         }
 
-        player.openInventory(clone);
-        openGuis.put(player.getUniqueId(), gui);
+        Inventory inventory = createInventory(gui);
+
+        GuiSession session = new GuiSession(gui, player, inventory);
+
+        UUID uuid = player.getUniqueId();
+
+        // Register the session before opening the inventory.
+        // InventoryOpenEvent is fired during openInventory().
+        openSessions.put(uuid, session);
+        sessionsByInventory.put(inventory, session);
+
+        try {
+            InventoryView view = player.openInventory(inventory);
+
+            if (view == null || view.getTopInventory() != inventory) {
+                removeSession(session);
+                throw new IllegalStateException(
+                        "Could not open GUI '%s' for player '%s'".formatted(gui.getId(), player.getName())
+                );
+            }
+        } catch (RuntimeException exception) {
+            removeSession(session);
+            throw exception;
+        }
+
+        return session;
     }
 
     /**
-     * Opens a {@link Gui} to a player. This is required to route events to your gui.
-     * @param player The player
-     * @param guiId The id of a {@link Gui}
+     * Opens a registered GUI for a player.
+     *
+     * @param player The player.
+     * @param guiId The GUI ID.
+     * @return The newly created session.
      */
-    public void open(@NonNull Player player, @NonNull String guiId) {
+    public @NotNull GuiSession open(
+            @NotNull Player player,
+            @NotNull String guiId
+    ) {
+        return open(player, getRegisteredGui(guiId));
+    }
+
+    /**
+     * Opens a GUI for multiple players.
+     *
+     * <p>Each player receives an independent inventory and session.
+     * Duplicate players are ignored.</p>
+     *
+     * @param players The players.
+     * @param gui The GUI definition.
+     * @return The sessions created for the players.
+     */
+    public @NotNull List<GuiSession> open(
+            @NotNull Collection<Player> players,
+            @NotNull Gui gui
+    ) {
+        Objects.requireNonNull(players);
+        Objects.requireNonNull(gui);
+
+        List<GuiSession> sessions = new ArrayList<>();
+        Set<UUID> openedPlayers = new HashSet<>();
+
+        for (Player player : players) {
+            Objects.requireNonNull(player);
+
+            if (openedPlayers.add(player.getUniqueId())) {
+                sessions.add(open(player, gui));
+            }
+        }
+
+        return List.copyOf(sessions);
+    }
+
+    /**
+     * Opens a registered GUI for multiple players.
+     *
+     * @param players The players.
+     * @param guiId The GUI ID.
+     * @return The sessions created for the players.
+     */
+    public @NotNull List<GuiSession> open(
+            @NotNull Collection<Player> players,
+            @NotNull String guiId
+    ) {
+        return open(players, getRegisteredGui(guiId));
+    }
+
+
+    /* Closing and session access */
+
+    /**
+     * Closes the player's currently managed GUI.
+     *
+     * @param player The player.
+     */
+    public void close(@NotNull Player player) {
+        Objects.requireNonNull(player);
+
+        GuiSession session = openSessions.get(player.getUniqueId());
+
+        if (session == null) {
+            return;
+        }
+
+        if (player.getOpenInventory().getTopInventory() == session.getInventory()) {
+            player.closeInventory();
+        } else {
+            removeSession(session);
+        }
+    }
+
+    /**
+     * Closes a particular session if it is still active.
+     *
+     * @param session The session to close.
+     */
+    public void close(@NotNull GuiSession session) {
+        Objects.requireNonNull(session);
+
+        if (openSessions.get(session.getPlayer().getUniqueId()) == session) {
+            close(session.getPlayer());
+        }
+    }
+
+    /**
+     * Checks whether a player currently has a managed GUI open.
+     *
+     * @param player The player.
+     * @return Whether the player has a managed GUI open.
+     */
+    public boolean isOpen(@NotNull Player player) {
+        Objects.requireNonNull(player);
+
+        GuiSession session = openSessions.get(player.getUniqueId());
+
+        return session
+                != null
+                && player.getOpenInventory().getTopInventory() == session.getInventory();
+    }
+
+    /**
+     * Gets the player's currently managed session.
+     *
+     * @param player The player.
+     * @return The player's session, if one exists.
+     */
+    public @NotNull Optional<GuiSession> getSession(@NotNull Player player) {
+        Objects.requireNonNull(player);
+        return Optional.ofNullable(openSessions.get(player.getUniqueId()));
+    }
+
+    /**
+     * Removes a session from the manager.
+     */
+    private void removeSession(@NotNull GuiSession session) {
+        sessionsByInventory.remove(session.getInventory(), session);
+        openSessions.remove(session.getPlayer().getUniqueId(), session);
+    }
+
+
+    /* Inventory creation */
+
+    /**
+     * Creates an independent inventory using a GUI's template inventory.
+     */
+    private @NotNull Inventory createInventory(@NotNull Gui gui) {
+        Inventory template = gui.getInventory();
+
+        Inventory inventory;
+
+        if (template.getType() == InventoryType.CHEST) {
+            inventory = Bukkit.createInventory(
+                    null,
+                    template.getSize(),
+                    gui.getTitle()
+            );
+        } else {
+            inventory = Bukkit.createInventory(
+                    null,
+                    template.getType(),
+                    gui.getTitle()
+            );
+        }
+
+        if (inventory.getSize() != template.getSize()) {
+            throw new IllegalArgumentException(
+                    "Could not clone inventory: source and destination sizes differ"
+            );
+        }
+
+        ItemStack[] contents = template.getContents();
+        ItemStack[] copiedContents = new ItemStack[contents.length];
+
+        for (int i = 0; i < contents.length; i++) {
+            ItemStack item = contents[i];
+
+            if (item != null) {
+                copiedContents[i] = item.clone();
+            }
+        }
+
+        inventory.setContents(copiedContents);
+
+        return inventory;
+    }
+
+    private @NotNull Gui getRegisteredGui(@NotNull String guiId) {
+        Objects.requireNonNull(guiId);
+
         Gui gui = guis.get(guiId);
+
         if (gui == null) {
             throw new IllegalStateException(
-                "Player '%s' tried to open GUI with id '%s' but gui is null".formatted(
-                        player.getName(), guiId
-                )
+                    "No GUI with ID '%s' is registered in this instance of GuiManager".formatted(guiId)
             );
         }
-        open(player, gui);
+
+        return gui;
     }
 
-    /**
-     * Clears the players open {@link Gui}.
-     * This does automatically and typically does not need to be invoked.
-     * <p>
-     * This **will not** trigger if the reason for closing is opening another gui.
-     * This is done to allow gui editing without breaking event routing.
-     * @param player The player
-     */
-    public void close(Player player) {
-        openGuis.remove(player.getUniqueId());
-    }
-
-    /**
-     * Checks if a player has a gui opened.
-     * @param player The player
-     * @return whether the player has a {@link Gui} opened.
-     */
-    public boolean isOpen(Player player) {
-        return openGuis.containsKey(player.getUniqueId());
-    }
 
     /* Events */
 
     @EventHandler
     private void onInventoryOpen(InventoryOpenEvent event) {
-        if (!(event.getPlayer() instanceof Player player)) return;
+        GuiSession session = sessionsByInventory.get(event.getView().getTopInventory());
 
-        if (openGuis.get(player.getUniqueId()) instanceof InteractiveGui gui) {
-            gui.onOpen(event);
+        if (session == null) {
+            return;
+        }
+
+        if (session.getGui() instanceof InteractiveGui gui) {
+            gui.onOpen(session, event);
         }
     }
 
     @EventHandler
     private void onInventoryClose(InventoryCloseEvent event) {
-        if (!(event.getPlayer() instanceof Player player)) return;
-        if (event.getReason() == InventoryCloseEvent.Reason.OPEN_NEW) return;
+        GuiSession session = sessionsByInventory.get(event.getView().getTopInventory());
 
-        if (openGuis.get(player.getUniqueId()) instanceof InteractiveGui gui) {
-            gui.onClose(event);
+        if (session == null) {
+            return;
         }
-        openGuis.remove(player.getUniqueId());
+
+        try {
+            if (session.getGui() instanceof InteractiveGui gui) {
+                gui.onClose(session, event);
+            }
+        } finally {
+            removeSession(session);
+        }
     }
 
     @EventHandler
     private void onInventoryClick(InventoryClickEvent event) {
-        if (!(event.getWhoClicked() instanceof Player player)) return;
+        GuiSession session = sessionsByInventory.get(event.getView().getTopInventory());
 
-        if (openGuis.get(player.getUniqueId()) instanceof InteractiveGui gui) {
-            gui.onInventoryClick(event);
+        if (session == null) {
+            return;
+        }
+
+        if (session.getGui() instanceof InteractiveGui gui) {
+            gui.onInventoryClick(session, event);
         }
     }
 
     @EventHandler
     private void onInventoryDrag(InventoryDragEvent event) {
-        if (!(event.getWhoClicked() instanceof Player player)) return;
+        GuiSession session = sessionsByInventory.get(event.getView().getTopInventory());
 
-        if (openGuis.get(player.getUniqueId()) instanceof InteractiveGui gui) {
-            gui.onInventoryDrag(event);
+        if (session == null) {
+            return;
+        }
+
+        if (session.getGui() instanceof InteractiveGui gui) {
+            gui.onInventoryDrag(session, event);
+        }
+    }
+
+    @EventHandler
+    private void onPlayerQuit(PlayerQuitEvent event) {
+        GuiSession session = openSessions.get(event.getPlayer().getUniqueId());
+
+        if (session != null) {
+            removeSession(session);
         }
     }
 }

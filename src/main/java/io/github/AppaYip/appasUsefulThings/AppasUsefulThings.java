@@ -1,21 +1,35 @@
 package io.github.AppaYip.appasUsefulThings;
 
+import com.google.common.base.Preconditions;
 import io.github.AppaYip.appasUsefulThings.cooldownManager.CooldownManager;
+import io.github.AppaYip.appasUsefulThings.guiManager.GuiManager;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 
 public final class AppasUsefulThings {
-    private final JavaPlugin plugin;
+    @NotNull private final JavaPlugin plugin;
 
-    @NotNull private final CooldownManager cooldownManager;
+    private CooldownManager cooldownManager;
+    private GuiManager guiManager;
+
+    public AppasUsefulThings(@NotNull JavaPlugin plugin) {
+        Preconditions.checkNotNull(plugin);
+        this.plugin = plugin;
+    }
+
 
     public @NotNull CooldownManager getCooldownManager() {
+        if (cooldownManager == null) {
+            cooldownManager = new CooldownManager(plugin);
+        }
         return cooldownManager;
     }
 
-    public AppasUsefulThings(JavaPlugin plugin) {
-        this.plugin = plugin;
-        this.cooldownManager = new CooldownManager(plugin);
-    }
+    public @NotNull GuiManager getGuiManager() {
+        if (guiManager == null) {
+            guiManager = new GuiManager();
+        }
 
+        return guiManager;
+    }
 }
