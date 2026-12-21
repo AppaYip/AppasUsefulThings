@@ -1,8 +1,6 @@
 package io.github.AppaYip.appasUsefulThings.guiManager;
 
-import lombok.NonNull;
 import net.kyori.adventure.text.Component;
-import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.jetbrains.annotations.NotNull;
 
