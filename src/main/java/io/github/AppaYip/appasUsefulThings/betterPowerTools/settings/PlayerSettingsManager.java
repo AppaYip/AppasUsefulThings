@@ -1,4 +1,4 @@
-package io.github.AppaYip.appasUsefulThings.betterPowerTools;
+package io.github.AppaYip.appasUsefulThings.betterPowerTools.settings;
 
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
@@ -19,7 +19,7 @@ public class PlayerSettingsManager {
      * @param player The player.
      * @return whether player can use power tools.
      */
-    public boolean isEnabled(Player player) {
+    public boolean isEnabled(@NotNull Player player) {
         return player.getPersistentDataContainer().getOrDefault(this.key, PersistentDataType.BOOLEAN, true);
     }
 
@@ -27,7 +27,7 @@ public class PlayerSettingsManager {
      * Toggles player's power tool enable state.
      * @param player The player.
      */
-    public boolean toggle(Player player) {
+    public boolean toggle(@NotNull Player player) {
         boolean enabled = !isEnabled(player);
         setEnabled(player, enabled);
         return enabled;
@@ -38,7 +38,7 @@ public class PlayerSettingsManager {
      * @param player The player.
      * @param enabled Whether player can use power tools.
      */
-    public void setEnabled(Player player, boolean enabled) {
+    public void setEnabled(@NotNull Player player, boolean enabled) {
         player.getPersistentDataContainer().set(this.key, PersistentDataType.BOOLEAN, enabled);
     }
 
@@ -47,7 +47,7 @@ public class PlayerSettingsManager {
      * @param player The player.
      */
     @SuppressWarnings("unused")
-    public void clear(Player player) {
+    public void clear(@NotNull Player player) {
         player.getPersistentDataContainer().remove(this.key);
     }
 }
