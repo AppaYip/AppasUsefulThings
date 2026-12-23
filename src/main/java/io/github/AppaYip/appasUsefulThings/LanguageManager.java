@@ -1,10 +1,8 @@
 package io.github.AppaYip.appasUsefulThings;
 
 
-import lombok.NonNull;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
-import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -13,6 +11,8 @@ import org.jetbrains.annotations.NotNull;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 
 
 /**
@@ -20,24 +20,20 @@ import java.nio.file.Path;
  * from a YAML language file containing {@link MiniMessage}-formatted strings.
  * This allows you to use <a href="https://docs.papermc.io/adventure/minimessage/format/">MiniMessages</a> directly in the file.
  * <p>
- * Note: Bukkit's {@link YamlConfiguration} api **is** blocking and will stall the main thread.
- * Using methods such as {@link LanguageManager#reload()} will stall the main thread for now.
- * This will *hopefully* change in a future update.
+ * This is not thread safe!
  */
 @SuppressWarnings("unused")
 public final class LanguageManager {
-    private static final String DEFAULT_INVALID_KEY = "<red>Invalid Key <grey>'<white><key><grey>'";
-    private static final String INVALID_KEY_PATH = "errors.invalid_key";
+    private static final MiniMessage MINI_MESSAGE = MiniMessage.miniMessage();
 
-    private YamlConfiguration configuration;
-    private final MiniMessage miniMessage;
     private final Path filePath;
+    private Map<String, String> translations = Map.of();
 
     /**
      * Gets an instance of {@link LanguageManager}.
      * Upon creation, this reloads the file.
      */
-    public LanguageManager(@NonNull Path path) {
+    public LanguageManager(@NotNull Path path) {
         if (!Files.isRegularFile(path)) {
             throw new IllegalArgumentException(
                     "Language file is not a regular file: " + path
@@ -45,7 +41,6 @@ public final class LanguageManager {
         }
 
         this.filePath = path;
-        this.miniMessage = MiniMessage.miniMessage();
         reload();
     }
 
@@ -55,16 +50,23 @@ public final class LanguageManager {
      * @throws IllegalStateException if the language file could not be loaded.
      */
     public void reload() {
-        try {
-            YamlConfiguration configuration = new YamlConfiguration();
-            configuration.load(filePath.toFile());
+        YamlConfiguration configuration = new YamlConfiguration();
 
-            this.configuration = configuration;
-        } catch (IOException | InvalidConfigurationException exception) {
-            throw new IllegalStateException(
-                    "Failed to load language file: " + filePath, exception
-            );
+        try {
+            configuration.load(filePath.toFile());
+        } catch (IOException | InvalidConfigurationException e) {
+            throw new IllegalStateException("Failed to load language file" + filePath, e);
         }
+
+
+        Map<String, String> loaded = new HashMap<>();
+        for (String key : configuration.getKeys(true)) {
+            if (configuration.isString(key)) {
+                loaded.put(key, configuration.getString(key));
+            }
+        }
+
+        this.translations = Map.copyOf(loaded);
     }
 
 
@@ -74,25 +76,14 @@ public final class LanguageManager {
      * @param resolvers Tag resolvers used while deserializing the message.
      * @return The value in the file from the key.
      */
-    public @NotNull Component get(@NonNull String key, @NonNull TagResolver... resolvers) {
-        String value = configuration.getString(key);
+    public @NotNull Component get(@NotNull String key, @NotNull TagResolver... resolvers) {
+        String value = translations.get(key);
 
-        if (value != null) {
-            return miniMessage.deserialize(value, resolvers);
+        if (value == null) {
+            throw new RuntimeException(String.format("Unknown translation key '%s'", key));
         }
 
-        if (!key.equals(INVALID_KEY_PATH)) {
-            String error = configuration.getString(INVALID_KEY_PATH);
-
-            if (error != null) {
-                return miniMessage.deserialize(
-                        error,
-                        Placeholder.unparsed("key", key)
-                );
-            }
-        }
-
-        return miniMessage.deserialize(DEFAULT_INVALID_KEY, Placeholder.unparsed("key", key));
+        return MINI_MESSAGE.deserialize(value, resolvers);
     }
 
     /**
@@ -100,7 +91,7 @@ public final class LanguageManager {
      * @param key the YAML key.
      * @return The value in the file from the key.
      */
-    public @NotNull Component get(@NonNull String key) {
+    public @NotNull Component get(@NotNull String key) {
         return get(key, TagResolver.empty());
     }
 }

@@ -1,11 +1,13 @@
-package io.github.AppaYip.appasUsefulThings.betterPowerTools;
+package io.github.AppaYip.appasUsefulThings.betterPowerTools.tool;
 
+
+import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
 
 @SuppressWarnings("unused")
 public class PowerToolRegistry {
-    private final Map<String, PowerTool> powerTools = new HashMap<>();
+    private final Map<String, PowerToolCallback> powerTools = new HashMap<>();
 
     /**
      * Registers a power tool under id.
@@ -18,8 +20,9 @@ public class PowerToolRegistry {
      * @param id The unique power tool id.
      * @param tool The power tool implementation.
      */
-    public void registerIfAbsent(String id, PowerTool tool) {
-        id = id.toLowerCase();
+    public void registerIfAbsent(@NotNull String id, @NotNull PowerToolCallback tool) {
+        normalizeId(id);
+
         if (exists(id)) {
             throw new IllegalStateException(
                     "Power Tool '%s' is already registered.".formatted(id)
@@ -35,9 +38,8 @@ public class PowerToolRegistry {
      * @param id The unique power tool id.
      * @param tool The power tool implementation.
      */
-    public void register(String id, PowerTool tool) {
-        id = id.toLowerCase();
-        powerTools.put(id, tool);
+    public void register(@NotNull String id, @NotNull PowerToolCallback tool) {
+        powerTools.put(normalizeId(id), tool);
     }
 
 
@@ -46,9 +48,8 @@ public class PowerToolRegistry {
      * If no power tool is registered under the id, this method does nothing.
      * @param id The id.
      */
-    public void unregister(String id) {
-        id = id.toLowerCase();
-        powerTools.remove(id);
+    public void unregister(@NotNull String id) {
+        powerTools.remove(normalizeId(id));
     }
 
     /**
@@ -58,9 +59,8 @@ public class PowerToolRegistry {
      * @return An {@link Optional} containing the registered power tool.
      *      or an empty optional if no power tool exists.
      */
-    public Optional<PowerTool> get(String id) {
-        id = id.toLowerCase();
-        return Optional.ofNullable(powerTools.get(id));
+    public Optional<PowerToolCallback> get(@NotNull String id) {
+        return Optional.ofNullable(powerTools.get(normalizeId(id)));
     }
 
     /**
@@ -69,9 +69,8 @@ public class PowerToolRegistry {
      * @param id The power tool id.
      * @return {@code true} if a power tool exists.
      */
-    public boolean exists(String id) {
-        id = id.toLowerCase();
-        return powerTools.containsKey(id);
+    public boolean exists(@NotNull String id) {
+        return powerTools.containsKey(normalizeId(id));
     }
 
     /**
@@ -79,7 +78,13 @@ public class PowerToolRegistry {
      *
      * @return Unmodifiable set of ids.
      */
-    public Set<String> getIds() {
+    public @NotNull Set<String> getIds() {
         return Collections.unmodifiableSet(powerTools.keySet());
+    }
+
+    private static String normalizeId(@NotNull String id) {
+        if (id.isBlank()) throw new IllegalArgumentException("ID cannot be blank.");
+
+        return id.toLowerCase(Locale.ROOT);
     }
 }

@@ -1,11 +1,19 @@
 package io.github.AppaYip.appasUsefulThings.betterPowerTools;
 
-import lombok.Getter;
 import io.github.AppaYip.appasUsefulThings.AppasUsefulThings;
+import io.github.AppaYip.appasUsefulThings.betterPowerTools.event.PowerToolContext;
+import io.github.AppaYip.appasUsefulThings.betterPowerTools.event.PowerToolEventType;
+import io.github.AppaYip.appasUsefulThings.betterPowerTools.internal.EventListeners;
+import io.github.AppaYip.appasUsefulThings.betterPowerTools.item.PowerToolItemStorage;
+import io.github.AppaYip.appasUsefulThings.betterPowerTools.settings.PlayerSettingsManager;
+import io.github.AppaYip.appasUsefulThings.betterPowerTools.tool.PowerToolCallback;
+import io.github.AppaYip.appasUsefulThings.betterPowerTools.tool.PowerToolRegistry;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.ApiStatus;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Optional;
 
@@ -21,9 +29,10 @@ import java.util.Optional;
  */
 @SuppressWarnings("unused")
 public class BetterPowerTools {
-    @Getter private final PowerToolRegistry powerToolRegistry;
-    @Getter private final PowerToolItemStorage itemStorage;
-    @Getter private final PlayerSettingsManager playerSettingsManager;
+    @NotNull private final PowerToolRegistry powerToolRegistry;
+    @NotNull private final PowerToolItemStorage itemStorage;
+    @NotNull private final PlayerSettingsManager playerSettingsManager;
+
 
     /**
      * Gets an instance of BetterPowerTools.
@@ -33,12 +42,25 @@ public class BetterPowerTools {
      * @param plugin An instance of a JavaPlugin.
      */
     @ApiStatus.Internal
-    public BetterPowerTools(JavaPlugin plugin) {
+    public BetterPowerTools(@NotNull JavaPlugin plugin) {
         this.powerToolRegistry = new PowerToolRegistry();
         this.itemStorage = new PowerToolItemStorage(plugin);
         this.playerSettingsManager = new PlayerSettingsManager(plugin);
         new EventListeners(plugin, this);
     }
+
+    public @NotNull PlayerSettingsManager getPlayerSettingsManager() {
+        return playerSettingsManager;
+    }
+
+    public @NotNull PowerToolItemStorage getItemStorage() {
+        return itemStorage;
+    }
+
+    public @NotNull PowerToolRegistry getPowerToolRegistry() {
+        return powerToolRegistry;
+    }
+
 
 
     /* Player Settings */
@@ -49,7 +71,7 @@ public class BetterPowerTools {
      * @param player The player.
      * @return Whether the play can use Power Tools.
      */
-    public boolean isEnabled(Player player) {
+    public boolean isEnabled(@NotNull Player player) {
         return playerSettingsManager.isEnabled(player);
     }
 
@@ -60,7 +82,7 @@ public class BetterPowerTools {
      * @param player The player.
      * @return Whether the player can use Power Tools.
      */
-    public boolean toggle(Player player) {
+    public boolean toggle(@NotNull Player player) {
         return playerSettingsManager.toggle(player);
     }
 
@@ -70,72 +92,72 @@ public class BetterPowerTools {
      * @param player The player.
      * @param state The state.
      */
-    public void setEnabled(Player player, boolean state) {
+    public void setEnabled(@NotNull Player player, boolean state) {
         playerSettingsManager.setEnabled(player, state);
     }
 
     /* ItemManager */
 
     /**
-     * Binds an ItemStack to a PowerTool id.
+     * Binds an ItemStack to a PowerToolCallback id.
      * This will modify the inputted ItemStack.
      *
      * @param itemStack The ItemStack.
      * @param id The id.
      */
-    public void bind(ItemStack itemStack, String id) {
+    public void bind(@NotNull ItemStack itemStack, @NotNull String id) {
         itemStorage.bindId(itemStack, id);
     }
 
     /**
-     * Removes a PowerTool id from an ItemStack.
+     * Removes a PowerToolCallback id from an ItemStack.
      * This will modify the inputted ItemStack.
      *
      * @param itemStack The ItemStack.
      */
-    public void clear(ItemStack itemStack) {
+    public void clear(@NotNull ItemStack itemStack) {
         itemStorage.clearId(itemStack);
     }
 
     /**
-     * Gets the PowerTool id from an ItemStack.
+     * Gets the PowerToolCallback id from an ItemStack.
      *
      * @param itemStack The ItemStack.
      * @return Items aren't guaranteed to have an id bound to them, so this returns an optional.
      */
-    public Optional<String> getId(ItemStack itemStack) {
+    public Optional<String> getId(@NotNull ItemStack itemStack) {
         return itemStorage.getId(itemStack);
     }
 
     /**
-     * Checks whether the provided ItemStack has a PowerTool id.
+     * Checks whether the provided ItemStack has a PowerToolCallback id.
      *
      * @param itemStack The ItemStack.
      * @return Whether the ItemStack has an id.
      */
-    public boolean hasPowerTool(ItemStack itemStack) {
+    public boolean hasPowerTool(@NotNull ItemStack itemStack) {
         return itemStorage.hasId(itemStack);
     }
 
-    /* PowerTool Register */
+    /* PowerToolCallback Register */
 
     /**
-     * Registers a new PowerTool.
+     * Registers a new PowerToolCallback.
      *
      * @param id The id.
-     * @param tool The PowerTool Call Back.
-     * @throws IllegalStateException If there is an existing PowerTool registered under the id.
+     * @param tool The PowerToolCallback Call Back.
+     * @throws IllegalStateException If there is an existing PowerToolCallback registered under the id.
      */
-    public void register(String id, PowerTool tool) {
+    public void register(@NotNull String id, @NotNull PowerToolCallback tool) {
         powerToolRegistry.registerIfAbsent(id, tool);
     }
 
     /**
-     * Unregisters a PowerTool.
+     * Unregisters a PowerToolCallback.
      *
      * @param id The id.
      */
-    public void unregister(String id) {
+    public void unregister(@NotNull String id) {
         powerToolRegistry.unregister(id);
     }
 
@@ -146,17 +168,17 @@ public class BetterPowerTools {
      * @param id The id.
      * @return There is no guaranteed a callback will exist under the id, so we return an optional.
      */
-    public Optional<PowerTool> get(String id) {
+    public Optional<PowerToolCallback> get(@NotNull String id) {
         return powerToolRegistry.get(id);
     }
 
     /**
-     * Checks if a PowerTool callback exists.
+     * Checks if a PowerToolCallback callback exists.
      *
      * @param id The id.
-     * @return Whether a PowerTool callback exists.
+     * @return Whether a PowerToolCallback callback exists.
      */
-    public boolean exists(String id) {
+    public boolean exists(@NotNull String id) {
         return powerToolRegistry.exists(id);
     }
 
@@ -165,17 +187,17 @@ public class BetterPowerTools {
     /**
      * This is mostly for Internal usage.
      *
-     * @param player The player using the PowerTool.
-     * @param item The PowerTool.
-     * @param type The type of PowerTool.
+     * @param player The player using the PowerToolCallback.
+     * @param item The PowerToolCallback.
+     * @param type The type of PowerToolCallback.
      * @param eventData Extra Data
      * @return Whether the Bukkit event should be canceled.
      */
     public <T> boolean dispatch (
-            Player player,
-            ItemStack item,
-            PowerToolEventType type,
-            T eventData
+            @NotNull Player player,
+            @NotNull ItemStack item,
+            @NotNull PowerToolEventType<T> type,
+            @Nullable T eventData
     ) {
         if (!playerSettingsManager.isEnabled(player)) {
             return false;
@@ -186,15 +208,15 @@ public class BetterPowerTools {
             return false;
         }
 
-        Optional<PowerTool> tool = powerToolRegistry.get(id.get());
+        Optional<PowerToolCallback> tool = powerToolRegistry.get(id.get());
         if (tool.isEmpty()) {
             return false;
         }
 
-        PowerTool powerTool = tool.get();
 
-        PowerToolContext<T> ctx = new PowerToolContext<>(player, item, type, eventData);
+        PowerToolContext<T> ctx =
+                new PowerToolContext<>(player, item, type, eventData);
 
-        return powerTool.execute(ctx);
+        return tool.get().execute(ctx);
     }
 }
