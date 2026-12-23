@@ -1,6 +1,7 @@
 package io.github.AppaYip.appasUsefulThings;
 
 import com.google.common.base.Preconditions;
+import io.github.AppaYip.appasUsefulThings.betterPowerTools.BetterPowerTools;
 import io.github.AppaYip.appasUsefulThings.cooldownManager.CooldownManager;
 import io.github.AppaYip.appasUsefulThings.guiManager.GuiManager;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -11,6 +12,7 @@ public final class AppasUsefulThings {
 
     private CooldownManager cooldownManager;
     private GuiManager guiManager;
+    private BetterPowerTools betterPowerTools;
 
     public AppasUsefulThings(@NotNull JavaPlugin plugin) {
         Preconditions.checkNotNull(plugin);
@@ -22,6 +24,7 @@ public final class AppasUsefulThings {
         if (cooldownManager == null) {
             cooldownManager = new CooldownManager(plugin);
         }
+
         return cooldownManager;
     }
 
@@ -31,5 +34,13 @@ public final class AppasUsefulThings {
         }
 
         return guiManager;
+    }
+
+    public @NotNull BetterPowerTools getBetterPowerTools() {
+        if (betterPowerTools == null) {
+            betterPowerTools = new BetterPowerTools(plugin);
+        }
+
+        return betterPowerTools;
     }
 }
