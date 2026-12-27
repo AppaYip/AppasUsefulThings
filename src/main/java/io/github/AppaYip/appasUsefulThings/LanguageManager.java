@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 
@@ -27,7 +28,7 @@ public final class LanguageManager {
     private static final MiniMessage MINI_MESSAGE = MiniMessage.miniMessage();
 
     private final Path filePath;
-    private Map<String, String> translations = Map.of();
+    private Map<String, Object> translations = Map.of();
 
     /**
      * Gets an instance of {@link LanguageManager}.
@@ -59,11 +60,14 @@ public final class LanguageManager {
         }
 
 
-        Map<String, String> loaded = new HashMap<>();
+        Map<String, Object> loaded = new HashMap<>();
         for (String key : configuration.getKeys(true)) {
-            if (configuration.isString(key)) {
-                loaded.put(key, configuration.getString(key));
+            Object value = configuration.get(key);
+
+            if (value instanceof String || value instanceof List<?>) {
+                loaded.put(key, value);
             }
+
         }
 
         this.translations = Map.copyOf(loaded);
@@ -77,13 +81,13 @@ public final class LanguageManager {
      * @return The value in the file from the key.
      */
     public @NotNull Component get(@NotNull String key, @NotNull TagResolver... resolvers) {
-        String value = translations.get(key);
+        Object value = translations.get(key);
 
-        if (value == null) {
+        if (!(value instanceof String str)) {
             throw new RuntimeException(String.format("Unknown translation key '%s'", key));
         }
 
-        return MINI_MESSAGE.deserialize(value, resolvers);
+        return MINI_MESSAGE.deserialize(str, resolvers);
     }
 
     /**
@@ -93,5 +97,33 @@ public final class LanguageManager {
      */
     public @NotNull Component get(@NotNull String key) {
         return get(key, TagResolver.empty());
+    }
+
+    /**
+     * Gets and deserializes a list of {@link MiniMessage} from the loaded language file.
+     * @param key the YAML key.
+     * @param resolvers Tag resolvers used while deserializing the message.
+     * @return The value in the file from the key.
+     */
+    public @NotNull List<Component> getComponents(@NotNull String key, TagResolver... resolvers) {
+        Object value = translations.get(key);
+
+        if (value instanceof List<?> list) {
+            return list.stream()
+                    .map(String.class::cast)
+                    .map(str -> MINI_MESSAGE.deserialize(str, resolvers))
+                    .toList();
+        }
+
+        throw new IllegalArgumentException("Translation key '%s' is not a list".formatted(key));
+    }
+
+    /**
+     * Gets and deserializes a list of {@link MiniMessage} from the loaded language file.
+     * @param key the YAML key.
+     * @return The value in the file from the key.
+     */
+    public @NotNull List<Component> getComponents(@NotNull String key) {
+        return getComponents(key, TagResolver.empty());
     }
 }
