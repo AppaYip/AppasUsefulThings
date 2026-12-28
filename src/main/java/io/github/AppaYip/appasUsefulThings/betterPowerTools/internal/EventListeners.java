@@ -23,6 +23,7 @@ public class EventListeners implements Listener {
         this.betterPowerTools = betterPowerTools;
     }
 
+    @EventHandler
     public void onInteract(PlayerInteractEvent event) {
         PowerToolEventType<Void> type;
 
